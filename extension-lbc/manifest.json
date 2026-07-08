@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "Export maisons Leboncoin",
+  "version": "4.0",
+  "description": "Exporte les annonces Leboncoin page par page via l'API, sans blocage.",
+  "icons": { "48": "icon.png" },
+  "permissions": [
+    "https://api.leboncoin.fr/*",
+    "https://www.leboncoin.fr/*"
+  ],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [
+    {
+      "matches": ["*://www.leboncoin.fr/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

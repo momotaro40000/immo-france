@@ -1,0 +1,11 @@
+# JSON exportés par l'extension (données scrapées, ne pas republier)
+lbc_maisons*.json
+*_demo.html
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS
+.DS_Store
