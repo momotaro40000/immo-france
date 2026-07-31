@@ -40,6 +40,28 @@
     border:none; border-radius:4px; font-size:12px; font-weight:500; letter-spacing:0.08em;
     cursor:pointer; transition:background .15s; white-space:nowrap; }
   .btn-search:hover { background:var(--red); }
+  /* ─── double curseur (fourchette) ─── */
+  .range-field { display:flex; flex-direction:column; gap:6px; flex:1.4; min-width:180px; }
+  .range-head { display:flex; justify-content:space-between; align-items:baseline; }
+  .range-head label { font-size:9px; font-weight:500; letter-spacing:0.15em; text-transform:uppercase; color:var(--stone); }
+  .range-val { font-size:12px; font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .range-slider { position:relative; height:22px; }
+  .range-slider .track { position:absolute; top:9px; left:0; right:0; height:4px; background:var(--border); border-radius:2px; }
+  .range-slider .track-fill { position:absolute; top:9px; height:4px; background:var(--red); border-radius:2px; }
+  .range-slider input[type=range] {
+    position:absolute; top:0; left:0; width:100%; margin:0; height:22px;
+    background:none; pointer-events:none; -webkit-appearance:none; appearance:none;
+  }
+  .range-slider input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; appearance:none; pointer-events:auto; cursor:pointer;
+    width:18px; height:18px; border-radius:50%; background:var(--white);
+    border:2px solid var(--red); box-shadow:0 1px 3px rgba(0,0,0,.25);
+  }
+  .range-slider input[type=range]::-moz-range-thumb {
+    pointer-events:auto; cursor:pointer; width:18px; height:18px; border-radius:50%;
+    background:var(--white); border:2px solid var(--red); box-shadow:0 1px 3px rgba(0,0,0,.25);
+  }
+  .range-slider input[type=range]::-moz-range-track { background:none; }
   .legend { display:flex; gap:14px; margin-top:8px; flex-wrap:wrap; }
   .legend-item { display:flex; align-items:center; gap:5px; font-size:10px; color:var(--stone); }
   .legend-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
@@ -90,17 +112,33 @@
   </div>
 
   <div class="filters">
-    <div class="field">
-      <label>Budget max <small>€</small></label>
-      <input type="number" id="f-budget" value="30000" min="0" max="100000" step="1000">
+    <div class="range-field">
+      <div class="range-head">
+        <label>Prix</label>
+        <span class="range-val" id="prix-val">0 – 30 000 €</span>
+      </div>
+      <div class="range-slider" id="prix-slider">
+        <div class="track"></div>
+        <div class="track-fill" id="prix-fill"></div>
+        <input type="range" id="prix-min" min="0" max="30000" step="1000" value="0">
+        <input type="range" id="prix-max" min="0" max="30000" step="1000" value="30000">
+      </div>
     </div>
-    <div class="field">
-      <label>Maison min <small>m²</small></label>
-      <input type="number" id="f-maison" value="70" min="0" max="500" step="5">
+    <div class="range-field">
+      <div class="range-head">
+        <label>Surface maison</label>
+        <span class="range-val" id="surf-val">0 – 400 m²</span>
+      </div>
+      <div class="range-slider" id="surf-slider">
+        <div class="track"></div>
+        <div class="track-fill" id="surf-fill"></div>
+        <input type="range" id="surf-min" min="0" max="400" step="5" value="0">
+        <input type="range" id="surf-max" min="0" max="400" step="5" value="400">
+      </div>
     </div>
     <div class="field">
       <label>Terrain min <small>m²</small></label>
-      <input type="number" id="f-terrain" value="800" min="0" max="20000" step="100">
+      <input type="number" id="f-terrain" value="0" min="0" max="20000" step="100">
     </div>
     <button class="btn-search" onclick="doSearch()">Chercher</button>
   </div>
@@ -127,8 +165,10 @@ async function supabaseQuery(f) {
   let url = `${SB_URL}/rest/v1/${TABLE}`;
   url += `?select=titre,prix,surface_m2,terrain_m2,dpe,ville,cp,lat,lng,url,img_url,mpr_montant,mpr_eligible,mpr_hypothese`;
   url += `&lat=not.is.null&lng=not.is.null`;
-  url += `&prix=lte.${f.budget}`;
-  if (f.maison  > 0) url += `&surface_m2=gte.${f.maison}`;
+  url += `&prix=gte.${f.prixMin}&prix=lte.${f.prixMax}`;
+  if (f.surfMin > 0) url += `&surface_m2=gte.${f.surfMin}`;
+  // borne haute surface : on garde aussi les surfaces non renseignées (null passe le filtre)
+  if (f.surfMax < 400) url += `&or=(surface_m2.lte.${f.surfMax},surface_m2.is.null)`;
   if (f.terrain > 0) url += `&terrain_m2=gte.${f.terrain}`;
   url += `&order=prix.asc&limit=1000`;
   const r = await fetch(url, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } });
@@ -239,8 +279,10 @@ function buildPopup(l) {
 }
 
 async function doSearch() {
-  const budget  = parseInt(document.getElementById('f-budget').value)  || 30000;
-  const maison  = parseInt(document.getElementById('f-maison').value)  || 0;
+  const prixMin = parseInt(document.getElementById('prix-min').value) || 0;
+  const prixMax = parseInt(document.getElementById('prix-max').value) || 30000;
+  const surfMin = parseInt(document.getElementById('surf-min').value) || 0;
+  const surfMax = parseInt(document.getElementById('surf-max').value) || 400;
   const terrain = parseInt(document.getElementById('f-terrain').value) || 0;
 
   document.getElementById('count').textContent = '…';
@@ -248,7 +290,7 @@ async function doSearch() {
   markerLayer.clearLayers();
 
   try {
-    const data = await supabaseQuery({ budget, maison, terrain });
+    const data = await supabaseQuery({ prixMin, prixMax, surfMin, surfMax, terrain });
     document.getElementById('map-loading').style.display = 'none';
     jitter(data).forEach(l => {
       const hasAid = l.mpr_eligible !== false && (l.mpr_montant||0) > 0;
@@ -266,6 +308,43 @@ async function doSearch() {
     console.error(e);
   }
 }
+
+// ─── Logique des doubles curseurs ───
+function setupRange(cfg) {
+  const min = document.getElementById(cfg.minId);
+  const max = document.getElementById(cfg.maxId);
+  const fill = document.getElementById(cfg.fillId);
+  const valEl = document.getElementById(cfg.valId);
+  const GAP = cfg.gap; // écart minimal entre les deux poignées
+  const RANGE_MAX = parseInt(max.max, 10);
+  const RANGE_MIN = parseInt(max.min, 10);
+  const span = RANGE_MAX - RANGE_MIN;
+
+  function fmt(v) {
+    return cfg.unit === '€' ? v.toLocaleString('fr-FR') + ' €' : v.toLocaleString('fr-FR') + ' m²';
+  }
+  function update() {
+    let lo = parseInt(min.value, 10);
+    let hi = parseInt(max.value, 10);
+    if (hi - lo < GAP) {
+      // pousser la poignée qui bouge
+      if (this === min || (this && this.id === cfg.minId)) { lo = hi - GAP; min.value = lo; }
+      else { hi = lo + GAP; max.value = hi; }
+    }
+    const pctLo = ((lo - RANGE_MIN) / span) * 100;
+    const pctHi = ((hi - RANGE_MIN) / span) * 100;
+    fill.style.left = pctLo + '%';
+    fill.style.width = (pctHi - pctLo) + '%';
+    const hiLabel = (hi >= RANGE_MAX && cfg.unit === 'm²') ? fmt(hi) + '+' : fmt(hi);
+    valEl.textContent = fmt(lo) + ' – ' + hiLabel;
+  }
+  min.addEventListener('input', update);
+  max.addEventListener('input', update);
+  update();
+}
+
+setupRange({ minId:'prix-min', maxId:'prix-max', fillId:'prix-fill', valId:'prix-val', unit:'€',  gap:1000 });
+setupRange({ minId:'surf-min', maxId:'surf-max', fillId:'surf-fill', valId:'surf-val', unit:'m²', gap:10 });
 
 doSearch();
 </script>
