@@ -185,65 +185,51 @@ L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
 let markerLayer = L.layerGroup().addTo(map);
 
 // ─── Calque mosquées (arrière-plan, non cliquable) ───
-// Source : OpenStreetMap via Overpass. Points bleu clair, sous les annonces.
+// Chargées UNE SEULE FOIS au démarrage, sur toute la France (source OSM/Overpass).
 map.createPane('mosqueesPane');
 map.getPane('mosqueesPane').style.zIndex = 350;           // sous les annonces (markerPane = 600)
 map.getPane('mosqueesPane').style.pointerEvents = 'none'; // jamais cliquable
-const mosqueeLayer = L.layerGroup();
+const mosqueeLayer = L.layerGroup().addTo(map);
 const mosqueeRenderer = L.canvas({ pane: 'mosqueesPane' });
-const mosqueesVues = new Set();     // évite les doublons quand on déplace la carte
-const MOSQUEE_ZOOM_MIN = 2;         // en dessous : pas de chargement (trop de points, requête lourde)
 
 async function chargerMosquees() {
-  if (map.getZoom() < MOSQUEE_ZOOM_MIN) return;
-  const b = map.getBounds();
-  const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
-  const query = `[out:json][timeout:25];
+  // France métropolitaine + Corse : (sud, ouest, nord, est)
+  const query = `[out:json][timeout:120];
     (
-      node["amenity"="place_of_worship"]["religion"="muslim"](${bbox});
-      way["amenity"="place_of_worship"]["religion"="muslim"](${bbox});
+      node["amenity"="place_of_worship"]["religion"="muslim"](41.0,-5.5,51.5,9.8);
+      way["amenity"="place_of_worship"]["religion"="muslim"](41.0,-5.5,51.5,9.8);
     );
-    out center tags;`;
+    out center;`;
   try {
     const res = await fetch("https://overpass-api.de/api/interpreter", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: "data=" + encodeURIComponent(query)
     });
+    if (!res.ok) { console.error("Overpass a répondu HTTP", res.status); return; }
     const data = await res.json();
+    let n = 0;
     data.elements.forEach(el => {
-      const key = el.type + '/' + el.id;
-      if (mosqueesVues.has(key)) return;          // déjà affichée
       const lat = el.lat ?? el.center?.lat;
       const lon = el.lon ?? el.center?.lon;
       if (lat == null || lon == null) return;
-      mosqueesVues.add(key);
       L.circleMarker([lat, lon], {
         renderer: mosqueeRenderer,
-        radius: 3,
+        radius: 5,                // taille fixe à l'écran (en pixels)
         color: '#7cc7ff',
         fillColor: '#7cc7ff',
-        fillOpacity: 0.5,
+        fillOpacity: 0.6,
         weight: 1,
         interactive: false
       }).addTo(mosqueeLayer);
+      n++;
     });
+    console.log(n + " mosquées chargées");   // <- visible dans la console (F12)
   } catch (e) {
     console.error("Erreur Overpass mosquées :", e);
   }
 }
-
-// Recharge (avec petit délai anti-rafale) quand la carte bouge, au-delà du zoom seuil
-let mosqueeTimer = null;
-map.on('moveend', () => {
-  clearTimeout(mosqueeTimer);
-  if (map.getZoom() < MOSQUEE_ZOOM_MIN) {
-    if (map.hasLayer(mosqueeLayer)) map.removeLayer(mosqueeLayer);
-    return;
-  }
-  if (!map.hasLayer(mosqueeLayer)) map.addLayer(mosqueeLayer);
-  mosqueeTimer = setTimeout(chargerMosquees, 500);
-});
+chargerMosquees();   // une seule fois au chargement de la page
 
 let myMarker=null, myCircle=null, locateInterval=null, locating=false;
 function updatePosition(pos) {
