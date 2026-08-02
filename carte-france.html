@@ -186,48 +186,66 @@ let markerLayer = L.layerGroup().addTo(map);
 
 // ─── Calque mosquées (arrière-plan, non cliquable) ───
 // Chargées UNE SEULE FOIS au démarrage, sur toute la France (source OSM/Overpass).
-map.createPane('mosqueesPane');
-map.getPane('mosqueesPane').style.zIndex = 350;           // sous les annonces (markerPane = 600)
-map.getPane('mosqueesPane').style.pointerEvents = 'none'; // jamais cliquable
-const mosqueeLayer = L.layerGroup().addTo(map);
-const mosqueeRenderer = L.canvas({ pane: 'mosqueesPane' });
+const mosqueeLayer = L.layerGroup().addTo(map);   // overlayPane (z 400) : sous les annonces (z 600)
+
+// Petit badge d'état visible en haut à droite de la carte (diagnostic)
+const mosqueeBadge = document.createElement('div');
+mosqueeBadge.style.cssText =
+  'position:absolute;top:8px;right:8px;z-index:1000;background:#fff;border:1px solid #e2dfd9;' +
+  'border-radius:4px;padding:4px 8px;font:12px Inter,sans-serif;color:#8a8680;box-shadow:0 1px 4px rgba(0,0,0,.1)';
+mosqueeBadge.textContent = '🕌 chargement…';
+document.getElementById('map').appendChild(mosqueeBadge);
+
+// Plusieurs serveurs Overpass : on essaie le suivant si l'un échoue
+const OVERPASS_SERVEURS = [
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter"
+];
 
 async function chargerMosquees() {
   // France métropolitaine + Corse : (sud, ouest, nord, est)
-  const query = `[out:json][timeout:120];
+  const query = `[out:json][timeout:90];
     (
       node["amenity"="place_of_worship"]["religion"="muslim"](41.0,-5.5,51.5,9.8);
       way["amenity"="place_of_worship"]["religion"="muslim"](41.0,-5.5,51.5,9.8);
     );
     out center;`;
-  try {
-    const res = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "data=" + encodeURIComponent(query)
-    });
-    if (!res.ok) { console.error("Overpass a répondu HTTP", res.status); return; }
-    const data = await res.json();
-    let n = 0;
-    data.elements.forEach(el => {
-      const lat = el.lat ?? el.center?.lat;
-      const lon = el.lon ?? el.center?.lon;
-      if (lat == null || lon == null) return;
-      L.circleMarker([lat, lon], {
-        renderer: mosqueeRenderer,
-        radius: 5,                // taille fixe à l'écran (en pixels)
-        color: '#7cc7ff',
-        fillColor: '#7cc7ff',
-        fillOpacity: 0.6,
-        weight: 1,
-        interactive: false
-      }).addTo(mosqueeLayer);
-      n++;
-    });
-    console.log(n + " mosquées chargées");   // <- visible dans la console (F12)
-  } catch (e) {
-    console.error("Erreur Overpass mosquées :", e);
+
+  for (const serveur of OVERPASS_SERVEURS) {
+    try {
+      const res = await fetch(serveur, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "data=" + encodeURIComponent(query)
+      });
+      if (!res.ok) { console.warn("Overpass HTTP", res.status, "sur", serveur); continue; }
+      const data = await res.json();
+      let n = 0;
+      data.elements.forEach(el => {
+        const lat = el.lat ?? el.center?.lat;
+        const lon = el.lon ?? el.center?.lon;
+        if (lat == null || lon == null) return;
+        L.circleMarker([lat, lon], {
+          radius: 5,                // taille fixe à l'écran (en pixels)
+          color: '#7cc7ff',
+          fillColor: '#7cc7ff',
+          fillOpacity: 0.6,
+          weight: 1,
+          interactive: false        // non-cliquable, n'intercepte pas les clics des annonces
+        }).addTo(mosqueeLayer);
+        n++;
+      });
+      mosqueeBadge.textContent = '🕌 ' + n;
+      console.log(n + " mosquées chargées via " + serveur);
+      return;   // succès : on s'arrête
+    } catch (e) {
+      console.warn("Échec Overpass sur", serveur, e);
+    }
   }
+  // Tous les serveurs ont échoué
+  mosqueeBadge.textContent = '🕌 erreur réseau';
+  mosqueeBadge.style.color = '#c0392b';
 }
 chargerMosquees();   // une seule fois au chargement de la page
 
