@@ -184,6 +184,45 @@ L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
 
 let markerLayer = L.layerGroup().addTo(map);
 
+// ─── Calque mosquées (arrière-plan, non cliquable) ───
+// Lit un fichier local mosquees.json (généré une fois via curl). Pas de requête en ligne.
+const mosqueeLayer = L.layerGroup().addTo(map);   // overlayPane (z 400) : sous les annonces (z 600)
+
+// Petit badge d'état visible en haut à droite de la carte
+const mosqueeBadge = document.createElement('div');
+mosqueeBadge.style.cssText =
+  'position:absolute;top:8px;right:8px;z-index:1000;background:#fff;border:1px solid #e2dfd9;' +
+  'border-radius:4px;padding:4px 8px;font:12px Inter,sans-serif;color:#8a8680;box-shadow:0 1px 4px rgba(0,0,0,.1)';
+mosqueeBadge.textContent = '🕌 chargement…';
+document.getElementById('map').appendChild(mosqueeBadge);
+
+async function chargerMosquees() {
+  try {
+    const res = await fetch('mosquees.json');
+    if (!res.ok) { mosqueeBadge.textContent = '🕌 fichier introuvable'; mosqueeBadge.style.color = '#c0392b'; return; }
+    const pts = await res.json();   // tableau [[lat, lon], ...]
+    let n = 0;
+    pts.forEach(([lat, lon]) => {
+      if (lat == null || lon == null) return;
+      L.circleMarker([lat, lon], {
+        radius: 5,                // taille fixe à l'écran (en pixels)
+        color: '#7cc7ff',
+        fillColor: '#7cc7ff',
+        fillOpacity: 0.6,
+        weight: 1,
+        interactive: false        // non-cliquable, n'intercepte pas les clics des annonces
+      }).addTo(mosqueeLayer);
+      n++;
+    });
+    mosqueeBadge.textContent = '🕌 ' + n;
+  } catch (e) {
+    mosqueeBadge.textContent = '🕌 erreur';
+    mosqueeBadge.style.color = '#c0392b';
+    console.error("Erreur lecture mosquees.json :", e);
+  }
+}
+chargerMosquees();
+
 let myMarker=null, myCircle=null, locateInterval=null, locating=false;
 function updatePosition(pos) {
   const {latitude:lat, longitude:lng, accuracy:acc} = pos.coords;
