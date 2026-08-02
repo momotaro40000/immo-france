@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chasse aux maisons — France</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink:#1a1a1a; --stone:#8a8680; --mist:#f5f3ef; --border:#e2dfd9; --white:#fff;
+    --red:#c0392b; --green:#2ecc71; --orange:#f39c12; --blue:#3498db; --aid:#17715a;
+  }
+  html, body { font-family:'Inter',sans-serif; height:100%; overflow:hidden;
+    display:flex; flex-direction:column; background:var(--mist); color:var(--ink); }
+  .header { flex-shrink:0; background:var(--white); border-bottom:1px solid var(--border);
+    padding:10px 16px; z-index:1000; }
+  .header-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .logo { display:flex; align-items:center; gap:8px; }
+  .logo-mark { font-weight:600; font-size:18px; letter-spacing:0.02em; }
+  .logo-sep { width:1px; height:16px; background:var(--border); }
+  .logo-latin { font-size:10px; font-weight:500; letter-spacing:0.2em; text-transform:uppercase; color:var(--stone); }
+  .header-right { display:flex; align-items:center; gap:10px; }
+  .count { font-size:12px; color:var(--stone); }
+  .count b { color:var(--red); font-weight:600; }
+  .btn-locate { background:none; border:1px solid var(--border); border-radius:4px;
+    padding:4px 8px; font-size:16px; cursor:pointer; line-height:1; transition:border-color .15s; }
+  .btn-locate:hover { border-color:var(--blue); }
+  .btn-locate.active { border-color:var(--blue); background:#ebf5fb; }
+  .filters { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
+  .field { display:flex; flex-direction:column; gap:3px; flex:1; min-width:110px; }
+  .field label { font-size:9px; font-weight:500; letter-spacing:0.15em; text-transform:uppercase; color:var(--stone); }
+  .field input { width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:4px;
+    font-size:14px; font-family:inherit; background:var(--mist); color:var(--ink); outline:none; transition:border-color .15s; }
+  .field input:focus { border-color:var(--red); background:var(--white); }
+  .field label small { color:var(--stone); font-weight:400; text-transform:none; letter-spacing:0; }
+  .btn-search { flex-shrink:0; padding:7px 16px; background:var(--ink); color:var(--white);
+    border:none; border-radius:4px; font-size:12px; font-weight:500; letter-spacing:0.08em;
+    cursor:pointer; transition:background .15s; white-space:nowrap; }
+  .btn-search:hover { background:var(--red); }
+  /* ─── double curseur (fourchette) ─── */
+  .range-field { display:flex; flex-direction:column; gap:6px; flex:1.4; min-width:180px; }
+  .range-head { display:flex; justify-content:space-between; align-items:baseline; }
+  .range-head label { font-size:9px; font-weight:500; letter-spacing:0.15em; text-transform:uppercase; color:var(--stone); }
+  .range-val { font-size:12px; font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .range-slider { position:relative; height:22px; }
+  .range-slider .track { position:absolute; top:9px; left:0; right:0; height:4px; background:var(--border); border-radius:2px; }
+  .range-slider .track-fill { position:absolute; top:9px; height:4px; background:var(--red); border-radius:2px; }
+  .range-slider input[type=range] {
+    position:absolute; top:0; left:0; width:100%; margin:0; height:22px;
+    background:none; pointer-events:none; -webkit-appearance:none; appearance:none;
+  }
+  .range-slider input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; appearance:none; pointer-events:auto; cursor:pointer;
+    width:18px; height:18px; border-radius:50%; background:var(--white);
+    border:2px solid var(--red); box-shadow:0 1px 3px rgba(0,0,0,.25);
+  }
+  .range-slider input[type=range]::-moz-range-thumb {
+    pointer-events:auto; cursor:pointer; width:18px; height:18px; border-radius:50%;
+    background:var(--white); border:2px solid var(--red); box-shadow:0 1px 3px rgba(0,0,0,.25);
+  }
+  .range-slider input[type=range]::-moz-range-track { background:none; }
+  .legend { display:flex; gap:14px; margin-top:8px; flex-wrap:wrap; }
+  .legend-item { display:flex; align-items:center; gap:5px; font-size:10px; color:var(--stone); }
+  .legend-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  #map { flex:1; z-index:1; }
+  .leaflet-popup-content-wrapper { border-radius:8px; box-shadow:0 4px 24px rgba(0,0,0,.15);
+    padding:0; overflow:hidden; border:none; }
+  .leaflet-popup-content { margin:0; width:240px !important; }
+  .leaflet-popup-tip-container { display:none; }
+  .popup-img { width:100%; height:150px; object-fit:cover; display:block; background:var(--mist); }
+  .popup-placeholder { width:100%; height:150px; background:var(--mist); display:flex; align-items:center; justify-content:center; font-size:32px; }
+  .popup-body { padding:12px 14px; }
+  .popup-price { font-size:22px; font-weight:600; letter-spacing:-0.02em; margin-bottom:2px; }
+  .popup-loc { font-size:11px; color:var(--stone); margin-bottom:8px; }
+  .popup-surfaces { font-size:12px; margin-bottom:8px; display:flex; gap:12px; }
+  .popup-surfaces b { font-weight:600; }
+  .popup-dpe { display:inline-block; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:600; color:#fff; }
+  .d-A,.d-B{background:#17715a}.d-C,.d-D{background:#7a8b2d}.d-E{background:#a96a12}.d-F,.d-G{background:#a33327}.d-X{background:var(--stone)}
+  .popup-aid { background:#e7f2ee; border-radius:6px; padding:8px 10px; margin-bottom:10px; font-size:11px; line-height:1.45; }
+  .popup-aid b { color:var(--aid); font-weight:600; }
+  .popup-aid .amount { font-size:15px; font-weight:600; color:var(--aid); }
+  .popup-aid.unknown { background:#fbf1e0; }
+  .popup-aid.unknown b { color:#a96a12; }
+  .popup-aid.unknown .amount { color:#a96a12; }
+  .popup-btns { display:flex; gap:6px; }
+  .popup-btn { flex:1; text-align:center; padding:9px 6px; text-decoration:none;
+    font-size:10px; font-weight:500; letter-spacing:0.04em; text-transform:uppercase; border-radius:4px; }
+  .popup-btn.primary { background:var(--ink); color:var(--white); }
+  .popup-btn.primary:hover { background:var(--red); }
+  .popup-btn.aid { background:var(--aid); color:var(--white); }
+  .popup-btn.aid:hover { background:#0f5a44; }
+  #map-loading { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    font-size:13px; color:var(--stone); z-index:999; pointer-events:none; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="logo">
+      <span class="logo-mark">Maisons à retaper</span>
+      <div class="logo-sep"></div>
+      <span class="logo-latin">France · &lt; 30 000 €</span>
+    </div>
+    <div class="header-right">
+      <button class="btn-locate" id="btn-locate" onclick="toggleLocate()" title="Ma position">📍</button>
+      <div class="count"><b id="count">—</b> maisons</div>
+    </div>
+  </div>
+
+  <div class="filters">
+    <div class="range-field">
+      <div class="range-head">
+        <label>Prix</label>
+        <span class="range-val" id="prix-val">0 – 30 000 €</span>
+      </div>
+      <div class="range-slider" id="prix-slider">
+        <div class="track"></div>
+        <div class="track-fill" id="prix-fill"></div>
+        <input type="range" id="prix-min" min="0" max="30000" step="1000" value="0">
+        <input type="range" id="prix-max" min="0" max="30000" step="1000" value="30000">
+      </div>
+    </div>
+    <div class="range-field">
+      <div class="range-head">
+        <label>Surface maison</label>
+        <span class="range-val" id="surf-val">0 – 400 m²</span>
+      </div>
+      <div class="range-slider" id="surf-slider">
+        <div class="track"></div>
+        <div class="track-fill" id="surf-fill"></div>
+        <input type="range" id="surf-min" min="0" max="400" step="5" value="0">
+        <input type="range" id="surf-max" min="0" max="400" step="5" value="400">
+      </div>
+    </div>
+    <div class="field">
+      <label>Terrain min <small>m²</small></label>
+      <input type="number" id="f-terrain" value="0" min="0" max="20000" step="100">
+    </div>
+    <button class="btn-search" onclick="doSearch()">Chercher</button>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>0–15k€</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--orange)"></div>15–25k€</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>25–30k€</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--aid)"></div>aide estimée</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>ma position</div>
+  </div>
+</div>
+
+<div id="map" style="position:relative">
+  <div id="map-loading">Chargement…</div>
+</div>
+
+<script>
+const SB_URL = "https://obhpugsucgtwbmqrfdzr.supabase.co";
+const SB_KEY = "sb_publishable_Dkbl8hh9OyOlmOqIEVAzbg_yfvvqpaj";
+const TABLE  = "listings_fr";
+
+async function supabaseQuery(f) {
+  let url = `${SB_URL}/rest/v1/${TABLE}`;
+  url += `?select=titre,prix,surface_m2,terrain_m2,dpe,ville,cp,lat,lng,url,img_url,mpr_montant,mpr_eligible,mpr_hypothese`;
+  url += `&lat=not.is.null&lng=not.is.null`;
+  url += `&prix=gte.${f.prixMin}&prix=lte.${f.prixMax}`;
+  if (f.surfMin > 0) url += `&surface_m2=gte.${f.surfMin}`;
+  // borne haute surface : on garde aussi les surfaces non renseignées (null passe le filtre)
+  if (f.surfMax < 400) url += `&or=(surface_m2.lte.${f.surfMax},surface_m2.is.null)`;
+  if (f.terrain > 0) url += `&terrain_m2=gte.${f.terrain}`;
+  url += `&order=prix.asc&limit=1000`;
+  const r = await fetch(url, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } });
+  if (!r.ok) throw new Error("Supabase " + r.status);
+  return r.json();
+}
+
+const map = L.map('map', { zoomControl:false }).setView([46.6, 2.4], 6);
+L.control.zoom({ position:'bottomright' }).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution:'© OpenStreetMap © CartoDB', subdomains:'abcd', maxZoom:18
+}).addTo(map);
+
+let markerLayer = L.layerGroup().addTo(map);
+
+// ─── Calque mosquées (arrière-plan, non cliquable) ───
+// Source : OpenStreetMap via Overpass. Points bleu clair, sous les annonces.
+map.createPane('mosqueesPane');
+map.getPane('mosqueesPane').style.zIndex = 350;           // sous les annonces (markerPane = 600)
+map.getPane('mosqueesPane').style.pointerEvents = 'none'; // jamais cliquable
+const mosqueeLayer = L.layerGroup();
+const mosqueeRenderer = L.canvas({ pane: 'mosqueesPane' });
+const mosqueesVues = new Set();     // évite les doublons quand on déplace la carte
+const MOSQUEE_ZOOM_MIN = 2;         // en dessous : pas de chargement (trop de points, requête lourde)
+
+async function chargerMosquees() {
+  if (map.getZoom() < MOSQUEE_ZOOM_MIN) return;
+  const b = map.getBounds();
+  const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
+  const query = `[out:json][timeout:25];
+    (
+      node["amenity"="place_of_worship"]["religion"="muslim"](${bbox});
+      way["amenity"="place_of_worship"]["religion"="muslim"](${bbox});
+    );
+    out center tags;`;
+  try {
+    const res = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "data=" + encodeURIComponent(query)
+    });
+    const data = await res.json();
+    data.elements.forEach(el => {
+      const key = el.type + '/' + el.id;
+      if (mosqueesVues.has(key)) return;          // déjà affichée
+      const lat = el.lat ?? el.center?.lat;
+      const lon = el.lon ?? el.center?.lon;
+      if (lat == null || lon == null) return;
+      mosqueesVues.add(key);
+      L.circleMarker([lat, lon], {
+        renderer: mosqueeRenderer,
+        radius: 3,
+        color: '#7cc7ff',
+        fillColor: '#7cc7ff',
+        fillOpacity: 0.5,
+        weight: 1,
+        interactive: false
+      }).addTo(mosqueeLayer);
+    });
+  } catch (e) {
+    console.error("Erreur Overpass mosquées :", e);
+  }
+}
+
+// Recharge (avec petit délai anti-rafale) quand la carte bouge, au-delà du zoom seuil
+let mosqueeTimer = null;
+map.on('moveend', () => {
+  clearTimeout(mosqueeTimer);
+  if (map.getZoom() < MOSQUEE_ZOOM_MIN) {
+    if (map.hasLayer(mosqueeLayer)) map.removeLayer(mosqueeLayer);
+    return;
+  }
+  if (!map.hasLayer(mosqueeLayer)) map.addLayer(mosqueeLayer);
+  mosqueeTimer = setTimeout(chargerMosquees, 500);
+});
+
+let myMarker=null, myCircle=null, locateInterval=null, locating=false;
+function updatePosition(pos) {
+  const {latitude:lat, longitude:lng, accuracy:acc} = pos.coords;
+  if (myMarker) { myMarker.setLatLng([lat,lng]); myCircle.setLatLng([lat,lng]).setRadius(acc); }
+  else {
+    myCircle = L.circle([lat,lng], { radius:acc, color:'#3498db', fillColor:'#3498db', fillOpacity:.1, weight:1 }).addTo(map);
+    myMarker = L.circleMarker([lat,lng], { radius:8, fillColor:'#3498db', color:'white', weight:2.5, fillOpacity:1 })
+      .addTo(map).bindPopup('📍 Vous êtes ici');
+    map.setView([lat,lng], 10);
+  }
+}
+function toggleLocate() {
+  const btn = document.getElementById('btn-locate');
+  if (locating) {
+    clearInterval(locateInterval); locateInterval=null; locating=false; btn.classList.remove('active');
+    if (myMarker){ map.removeLayer(myMarker); myMarker=null; }
+    if (myCircle){ map.removeLayer(myCircle); myCircle=null; }
+  } else {
+    if (!navigator.geolocation){ alert("Géolocalisation non disponible"); return; }
+    locating=true; btn.classList.add('active');
+    navigator.geolocation.getCurrentPosition(updatePosition, ()=>{ locating=false; btn.classList.remove('active'); });
+    locateInterval = setInterval(()=>navigator.geolocation.getCurrentPosition(updatePosition, ()=>{}), 3000);
+  }
+}
+
+function priceColor(p) { return p<=15000 ? "#2ecc71" : p<=25000 ? "#f39c12" : "#c0392b"; }
+
+function makeIcon(color, hasAid) {
+  const ring = hasAid ? `<circle cx="13" cy="13" r="11.5" fill="none" stroke="#17715a" stroke-width="2"/>` : "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36">
+    ${ring}<circle cx="13" cy="13" r="9" fill="${color}" stroke="white" stroke-width="2.5" opacity="0.95"/>
+    <line x1="13" y1="22" x2="13" y2="34" stroke="${color}" stroke-width="2" opacity="0.4"/></svg>`;
+  return L.divIcon({ html:svg, className:'', iconSize:[28,36], iconAnchor:[13,34], popupAnchor:[0,-32] });
+}
+
+function jitter(items) {
+  const THR=0.004, MAX=0.013, placed=[];
+  return items.map(l => {
+    let lat=l.lat, lng=l.lng;
+    for (let i=0;i<30;i++){
+      const clash = placed.some(p => Math.abs(p.lat-lat)<THR && Math.abs(p.lng-lng)<THR);
+      if (!clash) break;
+      const a=Math.random()*2*Math.PI, d=(0.3+Math.random()*0.7)*MAX;
+      lat=l.lat+Math.cos(a)*d; lng=l.lng+Math.sin(a)*d;
+    }
+    placed.push({lat,lng});
+    return {...l, lat, lng};
+  });
+}
+
+function simulatorLink(l) {
+  // Simulateur officiel France Rénov' — pré-rempli au minimum avec le code postal
+  const cp = encodeURIComponent(l.cp || "");
+  return `https://mesaides.france-renov.gouv.fr/?codePostal=${cp}`;
+}
+
+function aidBlock(l) {
+  const montant = (l.mpr_montant||0).toLocaleString('fr-FR');
+  if (l.mpr_eligible === true) {
+    return `<div class="popup-aid"><b>MaPrimeRénov' estimée</b><br>
+      <span class="amount">≈ ${montant} €</span> (profil très modeste)<br>
+      <span style="color:#8a8680">${l.mpr_hypothese||""}</span></div>`;
+  }
+  if (l.mpr_eligible === null) {
+    return `<div class="popup-aid unknown"><b>DPE inconnu</b><br>
+      <span class="amount">≈ ${montant} €</span> si classée F/G<br>
+      <span style="color:#8a8680">à confirmer par diagnostic</span></div>`;
+  }
+  return `<div class="popup-aid unknown"><b>Aide à vérifier</b><br>
+    <span style="color:#8a8680">${l.mpr_hypothese||"selon travaux et DPE"}</span></div>`;
+}
+
+function buildPopup(l) {
+  const prix = (l.prix||0).toLocaleString('fr-FR');
+  const img = l.img_url
+    ? `<img class="popup-img" src="${l.img_url}" alt="" onerror="this.outerHTML='<div class=popup-placeholder>🏚️</div>'">`
+    : `<div class="popup-placeholder">🏚️</div>`;
+  const dpe = l.dpe || "?";
+  const surf = [];
+  if (l.surface_m2) surf.push(`🏠 <b>${l.surface_m2}</b> m²`);
+  if (l.terrain_m2) surf.push(`🌿 <b>${(l.terrain_m2).toLocaleString('fr-FR')}</b> m²`);
+  return `${img}
+    <div class="popup-body">
+      <div class="popup-price">${prix} €</div>
+      <div class="popup-loc">${l.ville||""} (${l.cp||""}) · <span class="popup-dpe d-${l.dpe||'X'}">DPE ${dpe}</span></div>
+      <div class="popup-surfaces">${surf.join('')}</div>
+      ${aidBlock(l)}
+      <div class="popup-btns">
+        <a class="popup-btn primary" href="${l.url}" target="_blank" rel="noopener">Annonce</a>
+        <a class="popup-btn aid" href="${simulatorLink(l)}" target="_blank" rel="noopener">Mes aides</a>
+      </div>
+    </div>`;
+}
+
+async function doSearch() {
+  const prixMin = parseInt(document.getElementById('prix-min').value) || 0;
+  const prixMax = parseInt(document.getElementById('prix-max').value) || 30000;
+  const surfMin = parseInt(document.getElementById('surf-min').value) || 0;
+  const surfMax = parseInt(document.getElementById('surf-max').value) || 400;
+  const terrain = parseInt(document.getElementById('f-terrain').value) || 0;
+
+  document.getElementById('count').textContent = '…';
+  document.getElementById('map-loading').style.display = 'block';
+  markerLayer.clearLayers();
+
+  try {
+    const data = await supabaseQuery({ prixMin, prixMax, surfMin, surfMax, terrain });
+    document.getElementById('map-loading').style.display = 'none';
+    jitter(data).forEach(l => {
+      const hasAid = l.mpr_eligible !== false && (l.mpr_montant||0) > 0;
+      const m = L.marker([l.lat,l.lng], { icon: makeIcon(priceColor(l.prix), hasAid) });
+      m.bindPopup(buildPopup(l), { maxWidth:240, minWidth:240 });
+      markerLayer.addLayer(m);
+    });
+    document.getElementById('count').textContent = data.length;
+    if (data.length) {
+      const group = L.featureGroup(markerLayer.getLayers());
+      map.fitBounds(group.getBounds().pad(0.1));
+    }
+  } catch(e) {
+    document.getElementById('map-loading').textContent = 'Erreur de chargement';
+    console.error(e);
+  }
+}
+
+// ─── Logique des doubles curseurs ───
+function setupRange(cfg) {
+  const min = document.getElementById(cfg.minId);
+  const max = document.getElementById(cfg.maxId);
+  const fill = document.getElementById(cfg.fillId);
+  const valEl = document.getElementById(cfg.valId);
+  const GAP = cfg.gap; // écart minimal entre les deux poignées
+  const RANGE_MAX = parseInt(max.max, 10);
+  const RANGE_MIN = parseInt(max.min, 10);
+  const span = RANGE_MAX - RANGE_MIN;
+
+  function fmt(v) {
+    return cfg.unit === '€' ? v.toLocaleString('fr-FR') + ' €' : v.toLocaleString('fr-FR') + ' m²';
+  }
+  function update() {
+    let lo = parseInt(min.value, 10);
+    let hi = parseInt(max.value, 10);
+    if (hi - lo < GAP) {
+      // pousser la poignée qui bouge
+      if (this === min || (this && this.id === cfg.minId)) { lo = hi - GAP; min.value = lo; }
+      else { hi = lo + GAP; max.value = hi; }
+    }
+    const pctLo = ((lo - RANGE_MIN) / span) * 100;
+    const pctHi = ((hi - RANGE_MIN) / span) * 100;
+    fill.style.left = pctLo + '%';
+    fill.style.width = (pctHi - pctLo) + '%';
+    const hiLabel = (hi >= RANGE_MAX && cfg.unit === 'm²') ? fmt(hi) + '+' : fmt(hi);
+    valEl.textContent = fmt(lo) + ' – ' + hiLabel;
+  }
+  min.addEventListener('input', update);
+  max.addEventListener('input', update);
+  update();
+}
+
+setupRange({ minId:'prix-min', maxId:'prix-max', fillId:'prix-fill', valId:'prix-val', unit:'€',  gap:1000 });
+setupRange({ minId:'surf-min', maxId:'surf-max', fillId:'surf-fill', valId:'surf-val', unit:'m²', gap:10 });
+
+doSearch();
+</script>
+</body>
+</html>
