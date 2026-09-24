@@ -101,12 +101,8 @@ def parse_ad(ad: Mapping) -> dict | None:
     terrain = _num(_attr(ad, "land_plot_surface", "land_surface", "terrain"))
     if price is None or not (0 < price <= PRICE_MAX):
         return None
-    if surface is None or surface < SURFACE_MIN:
-        return None
-    # Terrain : on garde aussi les annonces sans terrain renseigne (a verifier soi-meme).
-    # On ne recale que si le terrain est explicitement plus petit que le minimum.
-    if terrain is not None and terrain < TERRAIN_MIN:
-        return None
+    # Filtres surface et terrain DESACTIVES : on garde tout (meme sans surface,
+    # meme petit terrain), le tri se fait a la main avec les curseurs de la page.
 
     loc = ad.get("location") if isinstance(ad.get("location"), Mapping) else {}
     dpe = _attr(ad, "energy_rate", "energy_class", "dpe")
@@ -231,7 +227,7 @@ def main() -> None:
 
     print("=" * 60)
     print("SCRAPER Leboncoin France → Supabase")
-    print(f"Maisons < {PRICE_MAX:,} € · ≥ {SURFACE_MIN} m² · terrain ≥ {TERRAIN_MIN} m²")
+    print(f"Maisons < {PRICE_MAX:,} € · surface et terrain NON filtres (tri sur la page)")
     print("=" * 60)
 
     if args.input_json:
