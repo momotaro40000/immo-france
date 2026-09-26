@@ -94,6 +94,18 @@
   .popup-btn.aid:hover { background:#0f5a44; }
   #map-loading { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
     font-size:13px; color:var(--stone); z-index:999; pointer-events:none; }
+
+  /* Système de vote 👍/👎 */
+  .vote-filters { display:flex; gap:14px; margin-top:8px; flex-wrap:wrap; }
+  .vfilt { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--stone); cursor:pointer; user-select:none; }
+  .vfilt input { cursor:pointer; }
+  .vdot { width:8px; height:8px; border-radius:50%; }
+  .popup-vote { display:flex; gap:6px; margin-top:8px; }
+  .vote-btn { flex:1; padding:7px 6px; border:1px solid var(--border); background:#fff;
+    border-radius:4px; font-size:12px; cursor:pointer; font-family:inherit; transition:all .12s; }
+  .vote-btn:hover { border-color:#999; }
+  .vote-up.active { background:#27ae60; color:#fff; border-color:#27ae60; }
+  .vote-down.active { background:#95a5a6; color:#fff; border-color:#95a5a6; }
 </style>
 </head>
 <body>
@@ -150,6 +162,12 @@
     <div class="legend-item"><div class="legend-dot" style="background:var(--aid)"></div>aide estimée</div>
     <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>ma position</div>
   </div>
+
+  <div class="vote-filters">
+    <label class="vfilt"><input type="checkbox" id="chk-tosee" checked onchange="applyVoteFilter()"> à voir</label>
+    <label class="vfilt"><input type="checkbox" id="chk-up" checked onchange="applyVoteFilter()"><span class="vdot" style="background:#27ae60"></span>👍 oui</label>
+    <label class="vfilt"><input type="checkbox" id="chk-down" checked onchange="applyVoteFilter()"><span class="vdot" style="background:#95a5a6"></span>👎 non</label>
+  </div>
 </div>
 
 <div id="map" style="position:relative">
@@ -178,11 +196,61 @@ async function supabaseQuery(f) {
 
 const map = L.map('map', { zoomControl:false }).setView([46.6, 2.4], 6);
 L.control.zoom({ position:'bottomright' }).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-  attribution:'© OpenStreetMap © CartoDB', subdomains:'abcd', maxZoom:18
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution:'© OpenStreetMap', maxZoom:19
 }).addTo(map);
 
 let markerLayer = L.layerGroup().addTo(map);
+
+// ─── Système de vote (👍/👎) mémorisé dans le navigateur ───
+let votes = {};
+try { votes = JSON.parse(localStorage.getItem('immo_votes_fr') || '{}'); } catch(e){ votes = {}; }
+function saveVotes(){ try { localStorage.setItem('immo_votes_fr', JSON.stringify(votes)); } catch(e){} }
+
+const VOTE_UP = '#27ae60', VOTE_DOWN = '#95a5a6';
+const allMarkers = [];   // { url, marker, listing }
+
+function iconFor(l) {
+  const v = votes[l.url];
+  const hasAid = l.mpr_eligible !== false && (l.mpr_montant||0) > 0;
+  if (v === 'up')   return makeIcon(VOTE_UP, false);
+  if (v === 'down') return makeIcon(VOTE_DOWN, false);
+  return makeIcon(priceColor(l.prix), hasAid);
+}
+
+function refreshVoteButtons(el, url) {
+  if (!el) return;
+  const up = el.querySelector('.vote-up'), dn = el.querySelector('.vote-down');
+  if (up) up.classList.toggle('active', votes[url] === 'up');
+  if (dn) dn.classList.toggle('active', votes[url] === 'down');
+}
+
+function vote(url, val) {
+  if (votes[url] === val) delete votes[url];   // recliquer le même = annuler
+  else votes[url] = val;
+  saveVotes();
+  const entry = allMarkers.find(m => m.url === url);
+  if (entry) {
+    entry.marker.setIcon(iconFor(entry.listing));
+    const p = entry.marker.getPopup();
+    if (p) refreshVoteButtons(p.getElement(), url);
+  }
+  applyVoteFilter();
+}
+
+function applyVoteFilter() {
+  const showToSee = document.getElementById('chk-tosee').checked;
+  const showUp    = document.getElementById('chk-up').checked;
+  const showDown  = document.getElementById('chk-down').checked;
+  let n = 0;
+  allMarkers.forEach(({url, marker}) => {
+    const v = votes[url];
+    const ok = (v === 'up' && showUp) || (v === 'down' && showDown) || (!v && showToSee);
+    if (ok) { if (!markerLayer.hasLayer(marker)) markerLayer.addLayer(marker); n++; }
+    else    { if (markerLayer.hasLayer(marker)) markerLayer.removeLayer(marker); }
+  });
+  const c = document.getElementById('count'); if (c) c.textContent = n;
+}
 
 // ─── Calque mosquées (arrière-plan, non cliquable) ───
 // Lit un fichier local mosquees.json (généré une fois via curl). Pas de requête en ligne.
@@ -314,6 +382,10 @@ function buildPopup(l) {
         <a class="popup-btn primary" href="${l.url}" target="_blank" rel="noopener">Annonce</a>
         <a class="popup-btn aid" href="${simulatorLink(l)}" target="_blank" rel="noopener">Mes aides</a>
       </div>
+      <div class="popup-vote">
+        <button class="vote-btn vote-up ${votes[l.url]==='up'?'active':''}" onclick="vote('${l.url}','up')">👍 Oui</button>
+        <button class="vote-btn vote-down ${votes[l.url]==='down'?'active':''}" onclick="vote('${l.url}','down')">👎 Non</button>
+      </div>
     </div>`;
 }
 
@@ -331,15 +403,17 @@ async function doSearch() {
   try {
     const data = await supabaseQuery({ prixMin, prixMax, surfMin, surfMax, terrain });
     document.getElementById('map-loading').style.display = 'none';
+    allMarkers.length = 0;
     jitter(data).forEach(l => {
-      const hasAid = l.mpr_eligible !== false && (l.mpr_montant||0) > 0;
-      const m = L.marker([l.lat,l.lng], { icon: makeIcon(priceColor(l.prix), hasAid) });
+      const m = L.marker([l.lat,l.lng], { icon: iconFor(l) });
       m.bindPopup(buildPopup(l), { maxWidth:240, minWidth:240 });
-      markerLayer.addLayer(m);
+      m.on('popupopen', e => refreshVoteButtons(e.popup.getElement(), l.url));
+      allMarkers.push({ url: l.url, marker: m, listing: l });
     });
-    document.getElementById('count').textContent = data.length;
-    if (data.length) {
-      const group = L.featureGroup(markerLayer.getLayers());
+    applyVoteFilter();   // affiche les marqueurs visibles + met à jour le compteur
+    const shown = markerLayer.getLayers();
+    if (shown.length) {
+      const group = L.featureGroup(shown);
       map.fitBounds(group.getBounds().pad(0.1));
     }
   } catch(e) {
